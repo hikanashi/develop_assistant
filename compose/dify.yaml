@@ -1,0 +1,461 @@
+# Dify (https://dify.ai) のセルフホスト環境。
+# 公式の docker/docker-compose.yaml (1.17.1) をもとに、ローカル開発向けに構成を絞っている。
+#   - ベクトルストアは専用 DB の pgvector を使う (Weaviate は起動しない)
+#   - リバースプロキシ (nginx) を経由して http://localhost:${DIFY_PORT:-8080} で公開する
+# 既存のサービス (db / backend / web) と重複しないよう、サービス名とボリューム名は dify- を付ける。
+# 認証情報・鍵は .env から読み込み、このファイルには書かない。
+# ログイン前の初期設定は http://localhost:${DIFY_PORT:-8080}/install で行う。
+
+x-dify-api-env: &dify-api-env
+  SECRET_KEY: ${DIFY_SECRET_KEY:?.env に DIFY_SECRET_KEY を設定する (.env.example を参照)}
+  DEPLOY_ENV: DEVELOPMENT
+  LOG_LEVEL: INFO
+  MIGRATION_ENABLED: "true"
+  ENABLE_COLLABORATION_MODE: "false"
+  CHECK_UPDATE_URL: ""
+  INTERNAL_FILES_URL: http://dify-api:5001
+  DB_TYPE: postgresql
+  DB_USERNAME: ${DIFY_DB_USER:?.env に DIFY_DB_USER を設定する (.env.example を参照)}
+  DB_PASSWORD: ${DIFY_DB_PASSWORD:?.env に DIFY_DB_PASSWORD を設定する (.env.example を参照)}
+  DB_HOST: dify-db
+  DB_PORT: "5432"
+  DB_DATABASE: dify
+  REDIS_HOST: dify-redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${DIFY_REDIS_PASSWORD:?.env に DIFY_REDIS_PASSWORD を設定する (.env.example を参照)}
+  REDIS_DB: "0"
+  # パスワードは URL に埋め込むため、英数字のみにする
+  CELERY_BROKER_URL: redis://:${DIFY_REDIS_PASSWORD}@dify-redis:6379/1
+  STORAGE_TYPE: opendal
+  OPENDAL_SCHEME: fs
+  OPENDAL_FS_ROOT: storage
+  VECTOR_STORE: pgvector
+  PGVECTOR_HOST: dify-db
+  PGVECTOR_PORT: "5432"
+  PGVECTOR_USER: ${DIFY_DB_USER}
+  PGVECTOR_PASSWORD: ${DIFY_DB_PASSWORD}
+  PGVECTOR_DATABASE: dify
+  CODE_EXECUTION_ENDPOINT: http://dify-sandbox:8194
+  CODE_EXECUTION_API_KEY: ${DIFY_SANDBOX_API_KEY:?.env に DIFY_SANDBOX_API_KEY を設定する (.env.example を参照)}
+  PLUGIN_DAEMON_URL: http://dify-plugin-daemon:5002
+  PLUGIN_DAEMON_KEY: ${DIFY_PLUGIN_DAEMON_KEY:?.env に DIFY_PLUGIN_DAEMON_KEY を設定する (.env.example を参照)}
+  INNER_API_KEY_FOR_PLUGIN: ${DIFY_PLUGIN_INNER_API_KEY:?.env に DIFY_PLUGIN_INNER_API_KEY を設定する (.env.example を参照)}
+  MARKETPLACE_ENABLED: "true"
+  MARKETPLACE_API_URL: https://marketplace.dify.ai
+  SSRF_PROXY_HTTP_URL: http://dify-ssrf-proxy:3128
+  SSRF_PROXY_HTTPS_URL: http://dify-ssrf-proxy:3128
+  AGENT_BACKEND_BASE_URL: http://dify-agent-backend:5050
+  AGENT_BACKEND_API_TOKEN: ${DIFY_AGENT_API_TOKEN:?.env に DIFY_AGENT_API_TOKEN を設定する (.env.example を参照)}
+
+x-dify-api: &dify-api
+  image: langgenius/dify-api:1.17.1
+  restart: unless-stopped
+  environment:
+    <<: *dify-api-env
+  volumes:
+    - dify_storage:/app/api/storage
+  networks:
+    - default
+    - dify_ssrf_proxy
+  depends_on:
+    dify-storage-init:
+      condition: service_completed_successfully
+    dify-db:
+      condition: service_healthy
+    dify-redis:
+      condition: service_healthy
+    dify-agent-backend:
+      condition: service_started
+
+services:
+  # API イメージは非 root (dify) で動くため、named volume の所有者を先に設定する。
+  dify-storage-init:
+    image: langgenius/dify-api:1.17.1
+    user: "0:0"
+    restart: "no"
+    entrypoint: ["chown"]
+    command: ["-R", "dify:dify", "/app/api/storage"]
+    volumes:
+      - dify_storage:/app/api/storage
+
+  dify-api:
+    <<: *dify-api
+    environment:
+      <<: *dify-api-env
+      MODE: api
+      PLUGIN_REMOTE_INSTALL_HOST: localhost
+      PLUGIN_REMOTE_INSTALL_PORT: "5003"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  dify-worker:
+    <<: *dify-api
+    environment:
+      <<: *dify-api-env
+      MODE: worker
+      # マイグレーションは dify-api だけが実行する
+      MIGRATION_ENABLED: "false"
+
+  dify-worker-beat:
+    <<: *dify-api
+    environment:
+      <<: *dify-api-env
+      MODE: beat
+      MIGRATION_ENABLED: "false"
+
+  dify-web:
+    image: langgenius/dify-web:1.17.1
+    restart: unless-stopped
+    environment:
+      # 空にすると nginx 経由の同一オリジンで API を呼び出す
+      CONSOLE_API_URL: ""
+      APP_API_URL: ""
+      SERVER_CONSOLE_API_URL: http://dify-api:5001
+      MARKETPLACE_API_URL: https://marketplace.dify.ai
+      MARKETPLACE_URL: https://marketplace.dify.ai
+      NEXT_TELEMETRY_DISABLED: "1"
+
+  # Dify Agent のバックエンド。シェル操作は dify-local-sandbox で実行する。
+  dify-agent-backend:
+    image: langgenius/dify-agent-backend:1.17.1
+    restart: unless-stopped
+    environment:
+      DIFY_AGENT_REDIS_URL: redis://:${DIFY_REDIS_PASSWORD}@dify-redis:6379/2
+      DIFY_AGENT_PLUGIN_DAEMON_URL: http://dify-plugin-daemon:5002
+      DIFY_AGENT_PLUGIN_DAEMON_API_KEY: ${DIFY_PLUGIN_DAEMON_KEY:?.env に DIFY_PLUGIN_DAEMON_KEY を設定する (.env.example を参照)}
+      DIFY_AGENT_INNER_API_URL: http://dify-api:5001
+      DIFY_AGENT_INNER_API_KEY: ${DIFY_PLUGIN_INNER_API_KEY:?.env に DIFY_PLUGIN_INNER_API_KEY を設定する (.env.example を参照)}
+      DIFY_AGENT_RUNTIME_BACKEND: local
+      DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT: http://dify-local-sandbox:5004
+      DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN: ${DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN:?.env に DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN を設定する (.env.example を参照)}
+      DIFY_AGENT_STUB_API_BASE_URL: http://dify-agent-backend:5050/agent-stub
+      DIFY_AGENT_SANDBOX_FILES_BASE_URL: http://dify-api:5001
+      DIFY_AGENT_SERVER_SECRET_KEY: ${DIFY_AGENT_SERVER_SECRET_KEY:?.env に DIFY_AGENT_SERVER_SECRET_KEY を設定する (.env.example を参照)}
+      DIFY_AGENT_API_TOKEN: ${DIFY_AGENT_API_TOKEN:?.env に DIFY_AGENT_API_TOKEN を設定する (.env.example を参照)}
+    networks:
+      - default
+      - dify_agent_sandbox
+    depends_on:
+      dify-redis:
+        condition: service_healthy
+      dify-plugin-daemon:
+        condition: service_started
+
+  # Agent のシェル実行環境。api へ直接の経路を持たず、外部通信は dify-agent-ssrf-proxy を経由する。
+  dify-local-sandbox:
+    image: langgenius/dify-agent-local-sandbox:1.17.1
+    restart: unless-stopped
+    environment:
+      SHELLCTL_AUTH_TOKEN: ${DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN:?.env に DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN を設定する (.env.example を参照)}
+      HTTP_PROXY: http://dify-agent-ssrf-proxy:3128
+      HTTPS_PROXY: http://dify-agent-ssrf-proxy:3128
+      NO_PROXY: localhost,127.0.0.1
+    volumes:
+      - dify_agent_sandbox_home:/home/dify
+      - dify_agent_sandbox_workspace:/workspace
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5004/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - dify_agent_sandbox
+      - dify_agent_proxy
+
+  # dify-local-sandbox 専用の転送プロキシ。agent-backend の /agent-stub/ と api の /files/ だけを許可し、
+  # それ以外のプライベートネットワーク宛ての通信は拒否する。
+  dify-agent-ssrf-proxy:
+    image: ubuntu/squid:latest
+    restart: unless-stopped
+    configs:
+      - source: dify_squid_agent_conf
+        target: /etc/squid/squid.conf
+    networks:
+      - default
+      - dify_agent_proxy
+
+  dify-db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DIFY_DB_USER:?.env に DIFY_DB_USER を設定する (.env.example を参照)}
+      POSTGRES_PASSWORD: ${DIFY_DB_PASSWORD:?.env に DIFY_DB_PASSWORD を設定する (.env.example を参照)}
+      POSTGRES_DB: dify
+    volumes:
+      - dify_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d dify"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  dify-redis:
+    image: redis:6-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${DIFY_REDIS_PASSWORD:?.env に DIFY_REDIS_PASSWORD を設定する (.env.example を参照)}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\""]
+    volumes:
+      - dify_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # コードノードの実行環境。外部への通信は dify-ssrf-proxy を経由させる。
+  dify-sandbox:
+    image: langgenius/dify-sandbox:0.2.15
+    restart: unless-stopped
+    environment:
+      API_KEY: ${DIFY_SANDBOX_API_KEY:?.env に DIFY_SANDBOX_API_KEY を設定する (.env.example を参照)}
+      GIN_MODE: release
+      WORKER_TIMEOUT: "15"
+      ENABLE_NETWORK: "true"
+      HTTP_PROXY: http://dify-ssrf-proxy:3128
+      HTTPS_PROXY: http://dify-ssrf-proxy:3128
+      SANDBOX_PORT: "8194"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8194/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - dify_ssrf_proxy
+
+  dify-plugin-daemon:
+    image: langgenius/dify-plugin-daemon:0.6.10-local
+    restart: unless-stopped
+    environment:
+      DB_TYPE: postgresql
+      DB_USERNAME: ${DIFY_DB_USER:?.env に DIFY_DB_USER を設定する (.env.example を参照)}
+      DB_PASSWORD: ${DIFY_DB_PASSWORD:?.env に DIFY_DB_PASSWORD を設定する (.env.example を参照)}
+      DB_HOST: dify-db
+      DB_PORT: "5432"
+      DB_DATABASE: dify_plugin
+      DB_SSL_MODE: disable
+      REDIS_HOST: dify-redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${DIFY_REDIS_PASSWORD:?.env に DIFY_REDIS_PASSWORD を設定する (.env.example を参照)}
+      SERVER_PORT: "5002"
+      SERVER_KEY: ${DIFY_PLUGIN_DAEMON_KEY:?.env に DIFY_PLUGIN_DAEMON_KEY を設定する (.env.example を参照)}
+      DIFY_INNER_API_URL: http://dify-api:5001
+      DIFY_INNER_API_KEY: ${DIFY_PLUGIN_INNER_API_KEY:?.env に DIFY_PLUGIN_INNER_API_KEY を設定する (.env.example を参照)}
+      MAX_PLUGIN_PACKAGE_SIZE: "52428800"
+      PLUGIN_REMOTE_INSTALLING_HOST: 0.0.0.0
+      PLUGIN_REMOTE_INSTALLING_PORT: "5003"
+      PLUGIN_WORKING_PATH: /app/storage/cwd
+      FORCE_VERIFYING_SIGNATURE: "true"
+      PLUGIN_STORAGE_TYPE: local
+      PLUGIN_STORAGE_LOCAL_ROOT: /app/storage
+      PLUGIN_INSTALLED_PATH: plugin
+      PLUGIN_PACKAGE_CACHE_PATH: plugin_packages
+      PLUGIN_MEDIA_CACHE_PATH: assets
+    volumes:
+      - dify_plugin_daemon_data:/app/storage
+    networks:
+      - default
+      - dify_ssrf_proxy
+    depends_on:
+      dify-db:
+        condition: service_healthy
+      dify-redis:
+        condition: service_healthy
+
+  # SSRF 対策の転送プロキシ。api / worker / sandbox の外部通信はここを経由し、
+  # プライベートネットワーク宛ての通信は拒否する。
+  dify-ssrf-proxy:
+    image: ubuntu/squid:latest
+    restart: unless-stopped
+    configs:
+      - source: dify_squid_conf
+        target: /etc/squid/squid.conf
+    networks:
+      - default
+      - dify_ssrf_proxy
+
+  dify-nginx:
+    image: nginx:latest
+    restart: unless-stopped
+    configs:
+      - source: dify_nginx_conf
+        target: /etc/nginx/conf.d/default.conf
+    ports:
+      - "127.0.0.1:${DIFY_PORT:-8080}:80"
+    depends_on:
+      dify-api:
+        condition: service_healthy
+      dify-web:
+        condition: service_started
+      dify-plugin-daemon:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+networks:
+  # sandbox は外部への経路を持たないよう internal にし、通信は dify-ssrf-proxy 経由にする
+  dify_ssrf_proxy:
+    internal: true
+  # dify-local-sandbox と dify-agent-ssrf-proxy だけが共有する。通信は転送プロキシ経由にする
+  dify_agent_proxy:
+    internal: true
+  # dify-agent-backend から dify-local-sandbox へ shellctl (5004) で接続する経路
+  dify_agent_sandbox:
+    internal: true
+
+volumes:
+  dify_db_data:
+  dify_redis_data:
+  dify_storage:
+  dify_plugin_daemon_data:
+  dify_agent_sandbox_home:
+  dify_agent_sandbox_workspace:
+
+configs:
+  dify_nginx_conf:
+    content: |
+      server {
+        listen 80;
+        server_name _;
+
+        proxy_set_header Host $$host;
+        proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $$scheme;
+        proxy_set_header X-Forwarded-Port $$server_port;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+
+        location /console/api { proxy_pass http://dify-api:5001; }
+        location /api         { proxy_pass http://dify-api:5001; }
+        location /v1          { proxy_pass http://dify-api:5001; }
+        location /files       { proxy_pass http://dify-api:5001; }
+        location /mcp         { proxy_pass http://dify-api:5001; }
+        location /triggers    { proxy_pass http://dify-api:5001; }
+
+        location /e/ {
+          proxy_pass http://dify-plugin-daemon:5002;
+          proxy_set_header Dify-Hook-Url $$scheme://$$host$$request_uri;
+        }
+
+        location / { proxy_pass http://dify-web:3000; }
+      }
+  dify_squid_conf:
+    content: |
+      acl client_localnet src 0.0.0.1-0.255.255.255
+      acl client_localnet src 10.0.0.0/8
+      acl client_localnet src 100.64.0.0/10
+      acl client_localnet src 169.254.0.0/16
+      acl client_localnet src 172.16.0.0/12
+      acl client_localnet src 192.168.0.0/16
+      acl client_localnet src fc00::/7
+      acl client_localnet src fe80::/10
+      acl to_private_networks dst 0.0.0.0/8
+      acl to_private_networks dst 10.0.0.0/8
+      acl to_private_networks dst 100.64.0.0/10
+      acl to_private_networks dst 127.0.0.0/8
+      acl to_private_networks dst 169.254.0.0/16
+      acl to_private_networks dst 172.16.0.0/12
+      acl to_private_networks dst 192.168.0.0/16
+      acl to_private_networks dst 224.0.0.0/4
+      acl to_private_networks dst 240.0.0.0/4
+      acl to_private_networks dst ::/128
+      acl to_private_networks dst ::1/128
+      acl to_private_networks dst ::ffff:0:0/96
+      acl to_private_networks dst ::/96
+      acl to_private_networks dst fc00::/7
+      acl to_private_networks dst fe80::/10
+      acl SSL_ports port 443
+      acl Safe_ports port 80
+      acl Safe_ports port 21
+      acl Safe_ports port 443
+      acl Safe_ports port 70
+      acl Safe_ports port 210
+      acl Safe_ports port 1025-65535
+      acl Safe_ports port 280
+      acl Safe_ports port 488
+      acl Safe_ports port 591
+      acl Safe_ports port 777
+      acl CONNECT method CONNECT
+      acl allowed_domains dstdomain .marketplace.dify.ai
+
+      http_port 3128
+      coredump_dir /var/spool/squid
+
+      http_access deny !Safe_ports
+      http_access deny CONNECT !SSL_ports
+      http_access allow localhost manager
+      http_access deny manager
+      http_access deny to_private_networks
+      http_access allow allowed_domains
+      http_access allow client_localnet
+      http_access allow localhost
+      http_access deny all
+
+      client_request_buffer_max_size 100 MB
+      max_filedescriptors 65536
+      dns_timeout 30 seconds
+      connect_timeout 30 seconds
+      request_timeout 2 minutes
+      read_timeout 2 minutes
+  dify_squid_agent_conf:
+    content: |
+      acl to_private_networks dst 0.0.0.0/8
+      acl to_private_networks dst 10.0.0.0/8
+      acl to_private_networks dst 100.64.0.0/10
+      acl to_private_networks dst 127.0.0.0/8
+      acl to_private_networks dst 169.254.0.0/16
+      acl to_private_networks dst 172.16.0.0/12
+      acl to_private_networks dst 192.168.0.0/16
+      acl to_private_networks dst 224.0.0.0/4
+      acl to_private_networks dst 240.0.0.0/4
+      acl to_private_networks dst ::/128
+      acl to_private_networks dst ::1/128
+      acl to_private_networks dst ::ffff:0:0/96
+      acl to_private_networks dst ::/96
+      acl to_private_networks dst fc00::/7
+      acl to_private_networks dst fe80::/10
+      acl SSL_ports port 443
+      acl Safe_ports port 80
+      acl Safe_ports port 21
+      acl Safe_ports port 443
+      acl Safe_ports port 70
+      acl Safe_ports port 210
+      acl Safe_ports port 1025-65535
+      acl Safe_ports port 280
+      acl Safe_ports port 488
+      acl Safe_ports port 591
+      acl Safe_ports port 777
+      acl CONNECT method CONNECT
+      acl dst_agent_backend dstdomain dify-agent-backend
+      acl dst_dify_api dstdomain dify-api
+      acl path_files urlpath_regex -i ^/files/
+      acl path_agent_stub urlpath_regex -i ^/agent-stub/
+
+      http_port 3128
+      coredump_dir /var/spool/squid
+
+      http_access deny !Safe_ports
+      http_access deny CONNECT !SSL_ports
+      http_access allow dst_agent_backend path_agent_stub
+      http_access allow dst_dify_api path_files
+      http_access deny to_private_networks
+      http_access allow all
+
+      client_request_buffer_max_size 100 MB
+      max_filedescriptors 65536
+      dns_timeout 30 seconds
+      connect_timeout 30 seconds
+      request_timeout 2 minutes
+      read_timeout 2 minutes

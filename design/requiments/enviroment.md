@@ -445,7 +445,7 @@ COMPOSE_DIR/
   db.yaml               # PostgreSQL
   backend.yaml          # backend-init (マイグレーション + 初期データ投入)、backend
   web.yaml              # フロントエンド。既存の COMPOSE_ENTRY の内容を反映し、バックエンドとの連携設定を含む (ENV-039)
-  dify.yaml             # (追加予定) Dify
+  dify.yaml             # Dify 1.17.1 (api / worker / web / agent-backend / plugin-daemon / sandbox / db / redis / nginx など)
 .devcontainer/
   devcontainer.json
   docker-compose.yml    # Dev Container 用 (db は COMPOSE_DIR を共有)

@@ -102,6 +102,20 @@ docker compose down -v         # 停止してDBのデータも削除
 - スキーマ変更のコマンドは `docker compose exec backend alembic ...` のように実行する。
 - Dev Container と同時に起動しない (同じプロジェクト・同じDBを共有するため、どちらか一方を使う)。
 
+### Dify の初期設定と起動確認
+
+[compose/dify.yaml](../compose/dify.yaml) の Dify は `http://localhost:8080` で開く (`DIFY_PORT` で変更可能)。初回は `/install` で管理者アカウントを設定してからメニュー画面へ進む。
+
+```bash
+docker compose up -d dify-nginx dify-worker dify-worker-beat
+docker compose ps -a dify-storage-init dify-api dify-nginx
+curl http://localhost:8080/console/api/setup
+```
+
+- `dify-storage-init` は共有保存領域の所有者を Dify の実行ユーザーに設定し、正常終了 (`Exited (0)`) する。API と worker はその完了を待って起動する。
+- 初期設定 API が `{"step":"not_started","setup_at":null}` を返す場合は、ブラウザで `http://localhost:8080/install` の設定を完了する。
+- セットアップでエラーが出る場合は `docker compose logs --tail=100 dify-api` を確認する。`opendal.exceptions.PermissionDenied` が出る場合は保存領域の書き込み権限を確認し、上記の起動コマンドで初期化サービスを実行する。データ削除 (`down -v`) は不要。
+
 ### docker compose up 後に Swagger UI で REST API を確認する
 
 `docker compose up` (または `docker compose up -d backend`) の後、ブラウザで REST API の仕様と動作を確認できます。
