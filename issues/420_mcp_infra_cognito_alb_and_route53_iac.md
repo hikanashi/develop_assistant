@@ -3,7 +3,7 @@ Backend MCP（`backend-mcp.`）公開に向けたAWS境界インフラ（社内C
 （親issue: #400 / 前提: #300完了 / 目安工数: 1〜1.5日）
 
 ## 背景
-今年度（#300）はBackendをVPC閉域100%で稼働させたが、来年度のMCP公開にあたり、設計書第2.2節・第6.1節のALBルーティング構成を導入する必要がある。MCPクライアントはCookieベースのALB Cognito認証（302 Redirect）を処理できないため、`backend-mcp.` のみALB認証をオフにし、Priority 10（OAuth 2.1パス）・Priority 20（Bearer付き `/mcp*`）・Priority 25（Bearerなし `/mcp*`）・Priority 30（その他 `/*` をFixed Response `404`）で同一コンテナ内のREST APIをALB層で完全遮断する。
+今年度（#300）はBackendをVPC閉域100%で稼働させたが、1月以降のMCP公開にあたり、設計書第2.2節・第6.1節のALBルーティング構成を導入する必要がある。MCPクライアントはCookieベースのALB Cognito認証（302 Redirect）を処理できないため、`backend-mcp.` のみALB認証をオフにし、Priority 10（OAuth 2.1パス）・Priority 20（Bearer付き `/mcp*`）・Priority 25（Bearerなし `/mcp*`）・Priority 30（その他 `/*` をFixed Response `404`）で同一コンテナ内のREST APIをALB層で完全遮断する。
 
 # 要求(ユーザー視点で満たしたいこと。曖昧な内容でよい。チェックボックスで箇条書き。)
 - [ ] `https://backend-mcp.{env}.example.com` のOAuth 2.1ハンドシェイクパスおよび `/mcp*` のみがBackend TGへ転送されること

@@ -12,7 +12,7 @@
 
 * **インスタンス①（アプリ系）**:
   1. `idb_app_core`: Webアプリ本体の業務データ、成果物メタデータ、ユーザー・権限テーブル（Cognito `sub` / `group` 同期先）、`outbox_events` テーブル。
-  2. `idb_app_search`: 全文検索（`pg_bigm`）およびベクトル検索（`pgvector`）専用DB（※来年度拡張）。
+  2. `idb_app_search`: 全文検索（`pg_bigm`）およびベクトル検索（`pgvector`）専用DB（※1月以降拡張）。
 * **インスタンス②（Dify系）**:
   3. `dify_core`: Dify 1.21.0のアプリケーション・ワークフロー定義用DB。
   4. `dify_vector`: Difyのナレッジベース（ハイブリッド検索）用ベクトルDB。

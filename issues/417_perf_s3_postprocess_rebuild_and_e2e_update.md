@@ -1,5 +1,5 @@
 # 目的
-適宜実行Lambdaの残り2種「③ S3アップロード後処理Lambda」「⑤ 検索DBフルリビルド起動Lambda」の実装と「⑦ 運用クリーンアップLambdaへの処理済みOutbox削除追加」を行い、Dev検証後に非同期検索基盤一式（#416〜#417）をStg・Prodへ展開して、CodeBuild Playwright E2E（#332）へ非同期検索反映テストを組み込む。
+適宜実行Lambdaの残り2種「③ S3アップロード後処理Lambda」「⑤ 検索DBフルリビルド起動Lambda」の実装と「⑦ 運用クリーンアップLambdaへの処理済みOutbox削除追加」を行い、Dev検証後に非同期検索基盤一式（#416〜#417）をStg・Prodへ展開して、CodeBuild Playwright E2E（#407）へ非同期検索反映テストを組み込む。
 （親issue: #400 / 前提: #416 / 目安工数: 1〜1.5日）
 
 ## 背景
@@ -16,7 +16,7 @@
 2. 「⑤ 検索DBフルリビルド起動Lambda」を実装しTerraformへ追加する（手動/EventBridge起動、Dry-Run対応、RDS Proxy経由で `idb_app_core` 対象IDをページング取得しSQSへファンアウト投入して15分制限を回避）。
 3. 「⑦ 運用クリーンアップバッチLambda」（#425）へ、保持期限を超えた処理済み `outbox_events` レコード削除処理を追加する。
 4. Dev環境で実機検証（正常S3アップロード→検索ヒット、異常ファイル隔離、フルリビルド起動→全件再構築、Outboxクリーンアップ）を完了する。
-5. CodeBuild Playwright E2Eスイート（#332）へ「成果物登録＋S3アップロード後にポーリングで `idb_app_search` 検索ヒットを確認する」テストケースを追加し、`develop`→`release`（Stg E2E全件PASS）→`main`（手動承認）でStg・Prodへ展開する。
+5. CodeBuild Playwright E2Eスイート（#407）へ「成果物登録＋S3アップロード後にポーリングで `idb_app_search` 検索ヒットを確認する」テストケースを追加し、`develop`→`release`（Stg E2E全件PASS）→`main`（手動承認）でStg・Prodへ展開する。
 
 # 受け入れ基準(issueを完了にする条件。評価可能な内容。チェックボックスで箇条書き。)
 - [ ] 正常ファイルアップロードによるS3後処理→Outbox→`idb_app_search`反映、および不正ファイルの隔離動作がDev/Stgで確認できた

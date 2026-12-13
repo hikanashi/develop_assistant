@@ -17,7 +17,7 @@
    - **検証3（認可・RBAC/ABAC境界）**: 一般ユーザーJWTで管理者専用ツールや他グループ限定成果物を呼び出し確実に拒否されること
    - **検証4（外部からのREST/管理パス遮断・サービスキー拒否）**: `https://backend-mcp.{env}.*/api/...`・`/docs`・`/openapi.yaml`・`/openapi.json`・`/health` へ外部（NAT固定EIP→ALB）経由でアクセスし `404`（または `403`）で遮断されること、およびDify専用サービスキーで公開ポート `8081` 経由（`/mcp`）にアクセスし `401` で拒否されること
    - **検証5（閉域REST/内部MCP正常系）**: CodeBuildからVPC内閉域URL（`backend-api.internal:8080`）経由でBackend REST API・内部MCPが正常応答すること
-2. Dev用 `buildspec-dev-smoke.yml`（#330）およびStg用 `buildspec-stg-e2e.yml`（#333）へ本テストスイートとJUnit XML出力を組み込む。
+2. Dev用 `buildspec-dev-smoke.yml`（#405）およびStg用 `buildspec-stg-e2e.yml`（#408）へ本テストスイートとJUnit XML出力を組み込む。
 3. Stg CodeBuildで先行実行し、全件PASSおよび意図的ルール変更時のブロック動作を確認する。
 
 # 受け入れ基準(issueを完了にする条件。評価可能な内容。チェックボックスで箇条書き。)

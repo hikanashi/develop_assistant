@@ -1,9 +1,9 @@
 # 目的
 Backend（FastAPI）に対して、Frontend BFFおよび `dify-api` から伝播される権限コンテキストに基づく `idb_app_core` 権限フィルタ、本番`/docs`無効化、S3署名付きURL/POST Policy発行、Difyからの閉域API/内部MCP呼び出し向けサービスキー認証（内部ポート `8080`）、および構造化JSONロギングを実装し、単体テストで動作を確認する。
-（親issue: #300 / 前提: #305, #306, #307 / 目安工数: 0.5〜1日）
+（親issue: #300 / 前提: なし［ローカル開発・単体テストで独立着手可能］ / 目安工数: 0.5〜1日）
 
 ## 背景
-今年度のBackendはVPC閉域100%（内部ポート `8080`：Frontend BFF SG・`dify-ssrf-proxy` SG・CodeBuild SGからのみ呼び出されるREST API＋Dify向け内部MCP）として構築する。**BackendからDifyへのアクセスは禁止**（Dify → Backend の一方向連携）のため、BackendにDify APIキーやDify接続クライアントは一切持たせない。なお、外部クライアント向けBackend MCP公開（公開ポート `8081`）は来年度（`#421`）へ、DB/HTTP全面非同期化は `#414` へ、非同期検索用 `outbox_events` / `idb_app_search` は `#416` へ、Cognito同期Lambdaは `#424` へそれぞれ回す。
+今年度のBackendはVPC閉域100%（内部ポート `8080`：Frontend BFF SG・`dify-ssrf-proxy` SG・CodeBuild SGからのみ呼び出されるREST API＋Dify向け内部MCP）として構築する。**BackendからDifyへのアクセスは禁止**（Dify → Backend の一方向連携）のため、BackendにDify APIキーやDify接続クライアントは一切持たせない。なお、外部クライアント向けBackend MCP公開（公開ポート `8081`）は1月以降（`#421`）へ、DB/HTTP全面非同期化は `#414` へ、非同期検索用 `outbox_events` / `idb_app_search` は `#416` へ、Cognito同期Lambdaは `#424` へそれぞれ回す。
 
 # 要求(ユーザー視点で満たしたいこと。曖昧な内容でよい。チェックボックスで箇条書き。)
 - [ ] Frontend BFF経由で伝播された認証済み `sub` / `cognito:groups` が欠落・不正な場合にBackend REST APIが拒否（Fail-Closed）し、グループに応じた `idb_app_core` 成果物権限フィルタが機能すること

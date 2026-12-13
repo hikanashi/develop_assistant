@@ -3,7 +3,7 @@ Backend（FastAPI + FastMCP統合コンテナ）のDB/HTTP処理を全面非同�
 （親issue: #400 / 前提: #300完了 / 目安工数: 1〜1.5日）
 
 ## 背景
-今年度は12月末本番稼働を優先し、Backendを同期SQLAlchemy＋1タスク固定（インメモリOAuth Proxy状態管理）としていた。今後ユーザー数増加・長時間MCP/SSEやDifyからの重いツール呼び出しに伴うワーカー枯渇を防ぎ、Backendの複数タスク冗長化（Auto Scaling前提）を実現するため、設計書（[02_backend_and_dify_integration.md](./aws/architecture_references/02_backend_and_dify_integration.md)）の本来の非同期・状態共有構成へ移行する。
+今年度は12月末本番稼働を優先し、Backendを同期SQLAlchemy＋1タスク固定（インメモリOAuth Proxy状態管理）としていた。今後ユーザー数増加・長時間MCP/SSEやDifyからの重いツール呼び出しに伴うワーカー枯渇を防ぎ、Backendの複数タスク冗長化（Auto Scaling前提）を実現するため、設計書（[02_backend_and_dify_integration.md](../design/system_configration/architecture_references/02_backend_and_dify_integration.md)）の本来の非同期・状態共有構成へ移行する。
 
 # 要求(ユーザー視点で満たしたいこと。曖昧な内容でよい。チェックボックスで箇条書き。)
 - [ ] 長時間のMCP/SSEや外部API待機が発生してもBackendのREST API応答がブロックされないこと

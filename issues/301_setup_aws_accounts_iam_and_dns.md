@@ -1,24 +1,21 @@
 # 目的
-Dev / Stg / Prod および Shared の4つのAWSアカウント基盤、運用者・CI/CD用のIAM/OIDC基盤、ならびにRoute 53の環境別ドメイン委譲を構築し、以降の全AWS作業の前提を整える。
-（親issue: #300 / 目安工数: 1.5〜2日）
+Dev / Stg / Prod および Shared の4つのAWSアカウント基盤、運用者・開発者用のIAM権限基盤、ならびにRoute 53の環境別ドメイン委譲を構築し、以降の全AWS作業の前提を整える。
+（親issue: #300 / 目安工数: 0.5〜1日 ※GitHub Actions用OIDC IdP・CI/CDデプロイ用IAMロールはPhase 4 `#402` で構築）
 
 ## 背景
 設計書（第1章・第7.2節）では、開発作業が本番へ誤適用されるリスクを構造的に排除するため、Shared / Dev / Stg / Prod をAWSアカウント単位で完全分離する方針としている。各環境での作業を開始する前に、アカウント・最小権限ロール・DNS委譲の土台を整備する必要がある。
 
 # 要求(ユーザー視点で満たしたいこと。曖昧な内容でよい。チェックボックスで箇条書き。)
 - [ ] Shared / Dev / Stg / Prod の4アカウントが分離されており、担当者が適切な権限で各アカウントへ安全にログインできること
-- [ ] GitHub Actions からアクセスキーを使わずに OIDC で各環境専用の IAM ロールを引き受けられる土台があること
 - [ ] `*.dev.example.com` / `*.stg.example.com` / `*.prod.example.com` の環境別ホストゾーンが解決できること
 
 # 対応内容
 1. AWS Organizations 配下に Shared / Dev / Stg / Prod の4アカウントを用意（または既存アカウントの整理・SCP基本設定・予算アラート設定）する。
 2. IAM Identity Center（またはスイッチロール）による運用者・開発者向けアクセス権限を環境別に分離設定する（Dev開発者はProd書き込み不可）。
-3. 各アカウント（Shared / Dev / Stg / Prod）に GitHub Actions 用の OIDC IdP（`token.actions.githubusercontent.com`）を作成し、リポジトリ・ブランチ条件（`develop`→Dev、`release`→Stg、`main`→Prod）で制限した最小権限のデプロイ用IAMロール（初期雛形）を作成する。
-4. Route 53 にて各環境アカウントのパブリックホストゾーンを作成し、親ドメインから `dev.` / `stg.` のNSレコード委譲を設定する。
-5. 各アカウントのアカウントID、CIDR設計（重複しない設計）、ホストゾーンID、開発組織の許可グローバルIP一覧をドキュメント化する。
+3. Route 53 にて各環境アカウントのパブリックホストゾーンを作成し、親ドメインから `dev.` / `stg.` / `prod.` のNSレコード委譲を設定する。
+4. 各アカウントのアカウントID、CIDR設計（重複しない設計）、ホストゾーンID、開発組織の許可グローバルIP一覧をドキュメント化する。（※GitHub Actions用OIDC IdPとCI/CDデプロイ用IAMロールはPhase 4 `#402` 以降で作成）
 
 # 受け入れ基準(issueを完了にする条件。評価可能な内容。チェックボックスで箇条書き。)
 - [ ] Shared / Dev / Stg / Prod の4アカウントへ管理者・開発者が規定の権限でサインインでき、Dev開発者権限からProdリソースへの変更操作が拒否されることを確認した
-- [ ] 各アカウントに GitHub Actions 用 OIDC IdP とブランチ条件付きIAMロールが作成され、別ブランチからのAssumeRoleが拒否される信頼ポリシーになっていることを確認した
-- [ ] `dig` または `nslookup` により、`dev.` / `stg.` / 本番ドメインのNSレコード委譲が正常に名前解決できることを確認した
+- [ ] `dig` または `nslookup` により、`dev.` / `stg.` / `prod.` のNSレコード委譲が正常に名前解決できることを確認した
 - [ ] 各環境のアカウントID・VPC CIDR・ドメイン・開発組織グローバルIP一覧の設計シートがリポジトリまたは共有ドキュメントに記録されている

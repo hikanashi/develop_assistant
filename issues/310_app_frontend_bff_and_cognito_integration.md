@@ -1,6 +1,6 @@
 # 目的
 Frontend（Next.js）をBFF（Backend for Frontend）構成へ対応させ、ALBのCognito認証ヘッダ検証、VPC内閉域Backend REST API呼び出し、およびS3署名付きURLによるファイル送受信を実装・検証する。
-（親issue: #300 / 前提: #309 / 目安工数: 0.5〜1日）
+（親issue: #300 / 前提: #309 / 目安工数: 0.5日）
 
 ## 背景
 設計書（第2.2節）では、Backend REST API（`/api/*`）に外部公開口を一切持たせず、ブラウザからはFrontend（Next.js）のサーバーサイド／API Routes（BFF）のみへ通信し、BFFからVPC内プライベート通信（ECS Service Connect）でBackend REST APIを呼び出す構成としている。
