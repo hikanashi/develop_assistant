@@ -6,15 +6,18 @@
 
 ---
 
-## 1. RDS for PostgreSQL 論理DB分離
+## 1. RDS for PostgreSQL インスタンス構成と論理DB分離
 
-将来的なインスタンス分離を容易にするため、論理DB名およびDBユーザー（ロール）を用途ごとに分離します。Lambda等からの接続枯渇対策として **Amazon RDS Proxy** を配置します。
+初期構成は **2インスタンス・4論理DB**（アプリ系インスタンスとDify系インスタンスを分離）で構築し、将来的な負荷増大時に **最大4インスタンス（論理DBごと）へ分割** できる構造とします。論理DB名およびDBユーザー（ロール）を用途ごとに分離し、Lambda等からの接続枯渇対策として **Amazon RDS Proxy** を配置します。
 
-1. `idb_app_core`: Webアプリ本体の業務データ、成果物メタデータ、ユーザー・権限テーブル（Cognito `sub` / `group` 同期先）、`outbox_events` テーブル。
-2. `idb_app_search`: 全文検索（`pg_bigm`）およびベクトル検索（`pgvector`）専用DB。
-3. `dify_core`: Dify 1.21.0のアプリケーション・ワークフロー定義用DB。
-4. `dify_vector`: Difyのナレッジベース（ハイブリッド検索）用ベクトルDB。
-5. `langfuse_core`: Langfuseのメタデータ・プロジェクト設定用DB。
+* **インスタンス①（アプリ系）**:
+  1. `idb_app_core`: Webアプリ本体の業務データ、成果物メタデータ、ユーザー・権限テーブル（Cognito `sub` / `group` 同期先）、`outbox_events` テーブル。
+  2. `idb_app_search`: 全文検索（`pg_bigm`）およびベクトル検索（`pgvector`）専用DB（※来年度拡張）。
+* **インスタンス②（Dify系）**:
+  3. `dify_core`: Dify 1.21.0のアプリケーション・ワークフロー定義用DB。
+  4. `dify_vector`: Difyのナレッジベース（ハイブリッド検索）用ベクトルDB。
+* **来年度追加（Langfuse用）**:
+  5. `langfuse_core`: Langfuseのメタデータ・プロジェクト設定用DB（来年度のLangfuse導入時に既存インスタンスへの論理DB追加または専用インスタンスで配置）。
 
 ---
 
