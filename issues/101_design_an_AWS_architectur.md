@@ -16,7 +16,7 @@ AWSのアーキテクチャ設計・実装・検証を行う複数のエージ�
 - [ ] Agent Toolkit for AWSを活用し、最新かつ正確なAWS仕様・ドキュメントに基づいて設計・実装・検証を行えること
 - [ ] 本番環境への誤操作や破壊的変更を防ぐため、本番環境に対してはReadonlyでのみ操作できる仕組みとすること
 - [ ] コストが発生する設計や実装、検証は事前にユーザーへ確認を行い、その判断結果をADR（Architecture Decision Record）に残す手順にすること
-- [ ] 既存アーキテクチャ設計書（`issues/aws/aws_ai_dev_architecture_design.md` および `architecture_references/`）とAWSベストプラクティス（Well-Architected Framework）に準拠した構成を再現性高く構築・検証できること
+- [ ] 既存アーキテクチャ設計書（`design/system_configration/aws_ai_dev_architecture_design.md` および `architecture_references/`）とAWSベストプラクティス（Well-Architected Framework）に準拠した構成を再現性高く構築・検証できること
 
 # 対応内容
 
@@ -112,7 +112,7 @@ AWSのアーキテクチャ設計・実装・検証を行う複数のエージ�
 
 # 受け入れ基準(issueを完了にする条件。評価可能な内容。チェックボックスで箇条書き。)
 - [ ] `.github/agents/` 配下に、役割別（アーキテクチャ設計、設計・検証レビュー、詳細設計・検証設計・QA、実装・単体テスト）のエージェント定義が作成され、要求通りのモデルティアおよびサブエージェント連携ルールが明記されていること
-- [ ] `.github/skills/` 配下に、設計・コスト最適化、セキュリティ・ネットワーク、環境分離・IaC・CI/CD、データ・非同期処理、監視・検証、Agent Toolkit for AWS利用の各個別Skillsが作成され、`issues/aws/aws_ai_dev_architecture_design.md` およびAWSベストプラクティスの必須観点が網羅されていること
+- [ ] `.github/skills/` 配下に、設計・コスト最適化、セキュリティ・ネットワーク、環境分離・IaC・CI/CD、データ・非同期処理、監視・検証、Agent Toolkit for AWS利用の各個別Skillsが作成され、`design/system_configration/aws_ai_dev_architecture_design.md` およびAWSベストプラクティスの必須観点が網羅されていること
 - [ ] ADRの保存先とテンプレートが整備され、コストが発生する設計・実装・検証の模擬シナリオ実行時に、エージェントが事前に概算コスト・代替案をユーザー確認し、結果をADRファイルとして記録できることを確認したこと
 - [ ] Agent Toolkit for AWS の設定・利用手順が整備されており、Prod環境に対してReadonly権限のみ（変更・削除系操作が実行不可）であることがIAM権限設計およびエージェント制約の両面で確認できたこと
 - [ ] 模擬タスクを用いた一連のフロー（設計 → レビュー → 実装 → 検証観点作成）を実施し、環境分離・4重ガード・アクセス制御・コスト最適化・脆弱性対策の観点が抜け漏れなく反映されることを確認したこと

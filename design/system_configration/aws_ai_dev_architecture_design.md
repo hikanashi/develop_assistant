@@ -80,8 +80,8 @@ flowchart LR
 | No. | 対象時期 | ドキュメント | 主な記載内容 |
 | :---: | :---: | :--- | :--- |
 | **01** | **今年度** | [アクセス制御・攻撃防御・ネットワーク設計](./architecture_references/01_security_and_network.md) | 社内システムのアクセス制御と認証使い分け、AWS WAFルール評価順序・多層防御、NAT Gateway構成、VPCエンドポイント一覧と選定理由 |
-| **02** | **今年度**<br>（一部来年度） | [Backend（FastAPI+FastMCP）・Dify（Web/API/MCP）連携設計](./architecture_references/02_backend_and_dify_integration.md) | Backend（ポート `8080` / `8081`）のALBルール・2層認証認可ミドルウェア、Dify（`dify.` / `dify-api.` / `dify-mcp.`）のOAuth 2.1認証プロキシ・サブドメイン分割の懸念点・対策、Dify → Backend 一方向連携、Backend → Dify 遮断（※Backend MCP公開は来年度） |
-| **03** | **今年度**<br>（一部来年度） | [データベース・非同期同期・ストレージ・Lambda設計](./architecture_references/03_data_storage_and_lambda.md) | RDS for PostgreSQL 論理DB分離（5 DB）、Outboxパターン＋SQS＋Lambdaによる非同期同期、S3バケット分離・署名付きURL、適宜実行Lambda 7種一覧（※非同期検索・Lambda全7種は来年度） |
+| **02** | **今年度**<br>（一部1月以降） | [Backend（FastAPI+FastMCP）・Dify（Web/API/MCP）連携設計](./architecture_references/02_backend_and_dify_integration.md) | Backend（ポート `8080` / `8081`）のALBルール・2層認証認可ミドルウェア、Dify（`dify.` / `dify-api.` / `dify-mcp.`）のOAuth 2.1認証プロキシ・サブドメイン分割の懸念点・対策、Dify → Backend 一方向連携、Backend → Dify 遮断（※Backend外部MCP公開は1月以降） |
+| **03** | **今年度**<br>（一部1月以降） | [データベース・非同期同期・ストレージ・Lambda設計](./architecture_references/03_data_storage_and_lambda.md) | RDS for PostgreSQL 論理DB分離（2インスタンス・4論理DB）、Outboxパターン＋SQS＋Lambdaによる非同期同期、S3バケット分離・署名付きURL、適宜実行Lambda 7種一覧（※非同期検索・Lambda全7種は1月以降） |
 | **04** | **今年度** | [共通LiteLLM利用方針（別部署管理・環境分離切替）](./architecture_references/04_common_litellm_policy.md) | 別部署管理の共通LiteLLM利用方針・接続抽象化、共通利用が許容できない場合のDev / Stg / Prod環境分離への切替対策 |
 | **05** | **今年度** | [テスト自動化・ブランチ戦略・誤適用防止パイプライン](./architecture_references/05_cicd_and_testing.md) | ブランチ戦略と環境昇格フロー、本番誤適用を防ぐ「4重ガード」、VPC統合 CodeBuildによる閉域テスト・Playwright E2E・MCP/Dify/一方向通信の回帰テスト項目 |
 | **06** | **今年度** | [Dify・Langfuseマルチコンテナ運用・アップグレード戦略](./architecture_references/06_multicontainer_operations.md) | Dify・LangfuseのECSサービス分割、イメージダイジェスト固定・ECRミラーリング、安全なバージョンアップ5ステップ（※Langfuse分は来年度） |
