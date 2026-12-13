@@ -15,8 +15,8 @@
 2. **外部提供アプリ専用のCognito認証（User Pool完全分離）**:
    * 社内用とは完全に独立した**外部提供アプリ専用のCognito User Pool**を作成する。これにより、万が一外部顧客アカウントが漏洩しても社内システム（Issuerが異なる）へのアクセスを構造的に不可能にする。
    * セルフサインアップは無効化し、管理者が作成したアカウントのみログイン可能とする。コールバックURLは外部提供アプリのドメインのみに限定し、Lambda Web Function側でOIDCログインを必須化する。
-3. **内部Dify（`dify-api`）への最小権限閉域接続**:
-   * Lambda Web Functionを各環境（Dev / Stg / Prod）のプライベートサブネットに配置し、**VPC内閉域通信で内部の `dify-api` へ接続**する。
+3. **内部Dify（`dify-api`）への最小権限閉域接続（Lambda Web Functionによる別コンピュート分離）**:
+   * ECS Fargate（社内基盤）とは別のサーバーレスコンピュートである **Lambda Web Function** を各環境（Dev / Stg / Prod）の同一VPC内プライベートサブネットに配置し、**VPC内閉域通信で内部の `dify-api` へ接続**する（別VPC/別アカウント分離によるネットワーク複雑化・コスト増を避けつつ、最小権限SGと独立Cognitoで境界を担保）。
    * **Security Groupの最小権限化**: Lambda Web FunctionのSGからは **`dify-api` の特定ポートのみ**（およびS3 Gateway VPCE）へアウトバウンド通信を許可し、Backend・RDS・ElastiCache・他コンテナへの到達を構造的に遮断する。
    * **専用APIキーの分離**: Lambdaへ注入するDify APIキーは「外部顧客向けチャットフロー専用アプリ」のキーのみに限定し、社内ワークフローや内部ナレッジベースへアクセスできないようにする。
 

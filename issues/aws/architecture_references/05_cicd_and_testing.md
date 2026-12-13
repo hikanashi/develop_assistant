@@ -9,25 +9,45 @@
 ## 1. ブランチ戦略と環境昇格フロー
 
 Devでの検証作業が本番（Prod）へ誤適用されるリスクを排除するため、ブランチとデプロイ先環境を1対1で厳格に紐づけます。
+初期フェーズ（Phase 1）でDev環境を手動構築・一通りの動作確認を行った後、CI/CD化（Phase 4以降）では全環境を **GitHub Actions ＋ Terraform** で自動デプロイ・自動ロールバックする構成とします。
 
 ```text
 [機能開発 / バージョンアップ]
    │
-   ▼  ① PR作成・developブランチへマージ
+   ▼  ① PR作成・developブランチへマージ（GitHub Actions）
 [CI: Frontend/Backend 単体テスト ＋ コンテナビルド＆脆弱性スキャン]
    │  ※ビルドしたイメージは不変タグ（コミットSHA / @sha256）で共有ECRへ保存
-   ▼  ② Dev環境へ自動デプロイ
-[Dev環境] ──▶ AWS CodeBuild (VPC統合) で API / MCP スモークテスト実行
+   ▼  ② Dev環境へ自動デプロイ（GitHub Actions ＋ Terraform）
+[Dev環境] ──▶ Terraform Apply ＋ One-off DBマイグレーション
+   │          ──▶ マニュアル自動ナレッジ登録（VPC内CodeBuild/One-offから閉域dify-api Dataset API実行）
+   │          ──▶ AWS CodeBuild (VPC統合) で API / MCP スモークテスト実行
    │          ──▶ 開発者による動作確認
    │
-   ▼  ③ releaseブランチへマージ
-[Stg環境] ──▶ 自動デプロイ（DBマイグレーション含む）
-   │          ──▶ AWS CodeBuild (VPC統合) で Playwright 全サービス結合E2Eテスト・MCP認証認可テスト実行
-   │          ──▶ テストレポート・証跡をS3へ保存
+   ▼  ③ releaseブランチへPR作成（GitHub Actions）
+[PR CI]   ──▶ 単体テスト ＋ モック/軽量結合テスト（Web・Dify・MCP）実行
+   │          ──▶ contents: write 権限でテスト結果サマリをGitコミット（エラー時のみ画像保存）
+   ▼  ④ releaseブランチへマージ（GitHub Actions ＋ Terraform）
+[Stg環境] ──▶ Terraform Apply ＋ One-off DBマイグレーション
+   │          ──▶ ECS更新（Deployment Circuit Breakerによる失敗時自動ロールバック）
+   │          ──▶ マニュアル自動ナレッジ登録（VPC内CodeBuild/One-offから閉域dify-api Dataset API実行）
+   │          ──▶ AWS CodeBuild (VPC統合) で Playwright 全サービス結合E2E・セキュリティ回帰テスト
+   │          ──▶ 詳細レポート・エラー時のみスクリーンショットをS3へ保存
    │
-   ▼  ④ E2Eテスト全件PASS ＋ mainブランチへマージ（＋手動承認ゲート）
-[Prod環境] ──▶ Stgで検証済みの「同一イメージダイジェスト」を本番デプロイ
+   ▼  ⑤ E2Eテスト全件PASS ＋ mainブランチへマージ（＋GitHub Environments 手動承認ゲート）
+[Prod環境] ──▶ 事前RDSスナップショット取得 ＋ Terraform Apply（Stg検証済みの同一@sha256）
+              ──▶ One-off DBマイグレーション ＋ ECS更新（失敗時自動ロールバック / 来年度Blue/Green）
+              ──▶ マニュアル自動ナレッジ登録（ECS One-offタスクから閉域dify-api Dataset API実行）
 ```
+
+### 1.1 パイプライン共通の重要設計（自動ロールバック・ナレッジ自動登録・PRテスト結果）
+
+* **デプロイ失敗時の自動ロールバック（Stg / Prod共通）**: 全ECSサービスで **ECS Deployment Circuit Breaker（`enable = true, rollback = true`）** を有効化し、ヘルスチェック失敗・異常終了時は自動的に旧タスク定義（旧 `@sha256`）へ切り戻す。Prod環境は来年度に **ECS Blue/Greenデプロイ**（ALBターゲットグループ切替による無停止即時フォールバック）へ高度化する。
+* **マニュアルの自動ナレッジ登録（Dev / Stg / Prod 共通・閉域実行）**:
+  * マニュアル更新を含むリリース時、Dev・Stgでは **VPC内CodeBuild（またはECS One-offタスク）**、Prodでは **ECS One-offタスク（`RunTask`）**（Prodアカウントにはテスト用CodeBuildを置かない方針を維持）から、**VPC内閉域で `dify-api` のDataset API** を呼び出して自動登録する。
+  * Dataset APIキーはSecrets Managerで環境別に管理し、ALB経由の外部公開口は開けない。
+* **PR時テスト結果コミットとAWS上テストの役割分担**:
+  * **`release` PR作成時（GitHub Actions）**: マージ前レビュー用に単体テスト＋モック/軽量結合テストを実行し、`contents: write` 権限でテスト結果サマリをリポジトリへ自動コミットする（画像はエラー時のみ保存）。
+  * **`release` マージ後（AWS CodeBuild・VPC統合）**: 実際のStg AWS環境（Cognito・ALB・WAF・閉域Backend・Dify・RDS）に対してPlaywright全サービス結合E2E・認証認可回帰テストを実行し、HTMLレポートと**エラー時のみのスクリーンショット・トレース（`only-on-failure` / `retain-on-failure`）**をS3へ保存する。
 
 ---
 
@@ -72,4 +92,4 @@ Devでの検証作業が本番（Prod）へ誤適用されるリスクを排除�
   4. **Dify MCP OAuth 2.1検証**: トークンなし・不正JWTで `https://dify-mcp.stg.example.com/mcp/...` へアクセスし `401` ＋ `WWW-Authenticate`（`resource_metadata` 含む）が返り、正規Cognito JWTではツール一覧取得・実行ができること。
   5. Difyのテスト用ワークフローから、Backend（`backend-api.internal:8080`）のAPI（カスタムツール）・内部MCP（MCPツール）を呼び出して正常応答が得られること。
   6. Backendタスク（ECS Exec）から `dify-api` / 社内ALB経由のDifyへ接続できない（または認証で拒否される）こと。
-* **レポート保存**: HTMLレポート・スクリーンショット・トレースはテスト専用S3バケットへ保存し、JUnit XMLをCodeBuildのTest Reportsへ出力。
+* **レポート保存（エラー時のみ画像保存）**: HTMLレポートはテスト専用S3バケットへ保存し、スクリーンショット・トレースは容量・コスト抑制のため **エラー時のみ保存（`screenshot: 'only-on-failure'`, `trace: 'retain-on-failure'`）** とする。JUnit XMLはCodeBuildのTest Reportsへ出力する。
