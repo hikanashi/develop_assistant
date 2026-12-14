@@ -1,12 +1,12 @@
 # 目的
-man環境（12月末までのDev相当・手動学習用）にAmazon RDS for PostgreSQL（2インスタンス構成：アプリ系1台・Dify系1台、今年度3論理DB＋ロール分離、`pgvector`有効化）およびSecrets ManagerのDB認証情報を手作業で構築し、VPC内から各論理DBへのTLS直接接続と拡張機能の動作を確認する。
-（親issue: #200 / 前提: #304 / 目安工数: 1〜1.5日）
+man環境にAmazon RDS for PostgreSQL（2インスタンス構成：アプリ系1台・Dify系1台、今年度3論理DB＋ロール分離、`pgvector`有効化）およびSecrets ManagerのDB認証情報を手作業で構築し、VPC内から各論理DBへのTLS直接接続と拡張機能の動作を確認する。
+（親issue: #200 / 前提: #201 / 目安工数: 1〜1.5日）
 
 ## 背景
 設計書（[03_data_storage_and_lambda.md](../design/system_configration/architecture_references/03_data_storage_and_lambda.md)）に基づき、初期は **2インスタンス構成（①アプリ系インスタンス / ②Dify系インスタンス）** で論理DBを分離し、負荷増大時に最大4インスタンスへ分割できる構成を採用する。今年度は非同期検索基盤（`idb_app_search`＋`pg_bigm`）を1月以降（`#416`）へ、接続プーリング層（Amazon RDS Proxy）およびスロークエリ/`statement_timeout`詳細チューニングを1月以降（`#415`）へ回すため、今年度はアプリ系に `idb_app_core`、Dify系に `dify_core`・`dify_vector` の計3論理DBを作成し、ECSからはRDSへ直接TLS接続するシンプル構成とする。
 
 # 要求(ユーザー視点で満たしたいこと。曖昧な内容でよい。チェックボックスで箇条書き。)
-- [ ] man環境（12月末までのDev相当・手動学習用）にRDS for PostgreSQLがプライベートサブネット内で稼働し、外部公開されていないこと
+- [ ] man環境にRDS for PostgreSQLがプライベートサブネット内で稼働し、外部公開されていないこと
 - [ ] `idb_app_core`, `dify_core`, `dify_vector` の3論理DBと用途別DBロールが分離され、最小権限でTLS接続できること
 - [ ] `dify_vector` で `pgvector` 拡張が正常に動作すること（`idb_app_search` および `pg_bigm` は1月以降 `#416` で追加）
 - [ ] DB認証情報がSecrets Managerで管理され、安全に取得できること
@@ -24,4 +24,4 @@ man環境（12月末までのDev相当・手動学習用）にAmazon RDS for Pos
 - [ ] 採用したPostgreSQLエンジンバージョンで `dify_vector` 上の `pgvector` 拡張とテストクエリが正常終了することを確認した
 - [ ] 3論理DB（`idb_app_core`, `dify_core`, `dify_vector`）それぞれに専用ロールでTLS接続でき、他DBへの参照・更新が拒否されることを確認した
 - [ ] 各DBロールの認証情報がSecrets Managerに格納され、ハードコードなしで取得・接続できることを確認した
-- [ ] 検証したエンジンバージョン・パラメータグループ設定値がIaC化用パラメータとして記録されている
+- [ ] 検証したエンジンバージョン・パラメータグループ設定値が学習記録メモとして記録されている

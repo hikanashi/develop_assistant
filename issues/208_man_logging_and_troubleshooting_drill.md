@@ -1,12 +1,12 @@
 # 目的
-man環境（12月末までのDev相当・手動学習用）に設計書第11章のログ監視・脅威検知基盤（CloudWatch Logs一本化・環境別保持期間・WAFログフィルタ・メトリクスアラーム・Amazon SNS即時通知・GuardDuty・CloudTrail）を手作業で構築し、実際の異常検知から通知およびLogs Insights横断調査までの動作を確認する。
-（親issue: #200 / 前提: #305, #307, #311, #312 / 目安工数: 1.5〜2日）
+man環境にログ監視基盤（`man-` 専用CloudWatch Logsグループ・保持期間・WAFログフィルタ・メトリクスアラーム・`man-` 専用Amazon SNS通知）を手作業で構築し、実際の異常検知から通知およびCloudWatch Logs Insights横断調査までの動作を確認する。
+（親issue: #200 / 前提: #202, #204, #206, #207 / 目安工数: 1〜1.5日 ※Dev同居アカウントのためGuardDuty・アカウント全体CloudTrailは新規有効化せず `#401` のTerraformへ委ねる）
 
 ## 背景
-設計書（第11章）では、初期フェーズの運用シンプル化とリアルタイム監視のため、S3長期監査集約は行わずAmazon CloudWatch Logs（＋Amazon SNS通知）へ全ログを一本化する構成としている。また、AWS未経験メンバーが障害発生時にCloudWatch Logs Insights・Live Tailで原因特定できる運用感覚をDev段階で掴むことも重要な目的である（適宜実行Lambda全7種のログ・DLQ監視は1月以降 `#416`・`#425` で追加する）。
+設計書（第11章）では、初期フェーズの運用シンプル化とリアルタイム監視のため、S3長期監査集約は行わずAmazon CloudWatch Logs（＋Amazon SNS通知）へ全ログを一本化する構成としている。また、AWS未経験メンバーが障害発生時にCloudWatch Logs Insights・Live Tailで原因特定できる運用感覚をman学習段階で掴むことも重要な目的である（適宜実行Lambda全7種のログ・DLQ監視は1月以降 `#416`・`#425` で追加する）。
 
 # 要求(ユーザー視点で満たしたいこと。曖昧な内容でよい。チェックボックスで箇条書き。)
-- [ ] ECS・RDS・ALB・WAF・CloudTrailの全ログがCloudWatch Logsへ集約され、保持期間（Dev: 7〜14日）とコスト抑制フィルタが設定されていること
+- [ ] ECS・RDS・ALB・WAF・CloudTrailの全ログがCloudWatch Logsへ集約され、保持期間（man: 7〜14日）とコスト抑制フィルタが設定されていること
 - [ ] アプリERROR・ALB 5xx・WAF BLOCK急増・GuardDuty検知・IAM/WAF変更がAmazon SNS経由でSlack/Teams/メールへ即時通知されること
 - [ ] CloudWatch Logs Insightsを使ってリクエストIDやCognito `sub` で一連の処理を横断調査できること
 
@@ -21,8 +21,8 @@ man環境（12月末までのDev相当・手動学習用）に設計書第11章�
    - ALB `HTTPCode_ELB_5XX_Count` / `HTTPCode_Target_5XX_Count`
    - WAF `BlockedRequests` 急増
    - CloudTrail経由のIAM / SG / WAF / Cognito設定変更検知
-4. DevアカウントでAmazon GuardDutyを有効化し、中・高深刻度FindingをEventBridge→SNS通知へ連携する。
-5. テストエラー発生・GuardDutyサンプルFinding生成によりSNS通知到達を確認し、CloudWatch Logs Insightsでの横断クエリ例（リクエストID・`sub` 検索）をドキュメント化する。
+4. **（Dev同居アカウントでの衝突回避）** Amazon GuardDuty（1アカウント・1リージョンに1つのみ）およびアカウント全体のCloudTrail証跡は手動で新規有効化・変更しない（1月以降 `#401` のTerraform適用時の衝突を防ぐため）。
+5. テストエラー発生により `man-` 専用SNSトピックへのアラーム通知到達を確認し、CloudWatch Logs Insightsでの横断クエリ例（リクエストID・`sub` 検索）をドキュメント化する。
 
 # 受け入れ基準(issueを完了にする条件。評価可能な内容。チェックボックスで箇条書き。)
 - [ ] 全対象サービス（ECS/RDS/ALB/WAF/CloudTrail）のログがCloudWatch Logsへ出力され、すべて保持期間が設定（無期限ロググループなし）されていることを確認した

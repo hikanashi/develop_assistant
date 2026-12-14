@@ -15,7 +15,7 @@ Backend（FastAPI + FastMCP統合コンテナ）のDB/HTTP処理を全面非同�
 2. FastMCP OAuth Proxyの `client_storage` にElastiCache（Valkey/Redis、TLS＋AUTH対応）を指定し、インメモリ状態への依存を排除する。
 3. Terraform（`modules/elasticache`, `modules/ecs_app`）を更新し、ElastiCache SGへBackend SGからの6379ポート許可とBackendタスク定義へのRedis接続設定（`REDIS_URL` / AUTHシークレット）を追加する。
 4. 複数プロセス同時起動でのOAuth状態共有テストおよび高並列非同期リクエストテスト（`pytest`）を追加する。
-5. Dev→Stg→Prodへ展開し、Backendを `desired_count = 2` に引き上げた状態で `backend-mcp.` OAuth 2.1認証および長時間SSE＋REST同時呼び出しの動作を確認する。
+5. Dev→Stg→Prodへ展開し、Backendを `desired_count = 2` に引き上げた状態で `idb-backend-mcp.` OAuth 2.1認証および長時間SSE＋REST同時呼び出しの動作を確認する。
 
 # 受け入れ基準(issueを完了にする条件。評価可能な内容。チェックボックスで箇条書き。)
 - [ ] Backendの主要DB操作・HTTP呼び出しが `async/await` で動作し、既存＋新規追加の `pytest` が全件PASSする

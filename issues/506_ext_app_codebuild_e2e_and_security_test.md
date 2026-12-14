@@ -12,7 +12,7 @@ Stg環境のAWS CodeBuild（VPC統合）で実行するPlaywright E2Eテスト�
 # 対応内容
 1. StgアカウントのSecrets Managerに外部公開アプリテスト用の外部Cognitoアカウント2名分（顧客A・顧客B：履歴/ファイル分離検証用）を登録する。
 2. Playwright E2Eスイート（`tests/e2e/external_app/`）に以下シナリオを追加する：
-   - **機能E2E**：`https://chat-ext.stg.*` へ外部Cognito（顧客A）でログイン → 質問送信＆SSEストリーミング・進捗表示確認 → Mermaid図・SVG画像が安全にDOM描画（`<script>`タグ不在）されること確認 → 生成ファイルの `/api/download/{file_id}` ダウンロード（`attachment`/`nosniff`ヘッダ確認）
+   - **機能E2E**：`https://idb-chat-ext.stg.*` へ外部Cognito（顧客A）でログイン → 質問送信＆SSEストリーミング・進捗表示確認 → Mermaid図・SVG画像が安全にDOM描画（`<script>`タグ不在）されること確認 → 生成ファイルの `/api/download/{file_id}` ダウンロード（`attachment`/`nosniff`ヘッダ確認）
    - **分離・セキュリティ回帰**：
      - 顧客Bのセッションで顧客Aの `file_id` ダウンロードを試行し403/404拒否されること
      - Lambda Function URLへ直接リクエストして403拒否されること

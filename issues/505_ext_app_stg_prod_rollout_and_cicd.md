@@ -11,7 +11,7 @@ Devで検証済みの外部公開アプリ関連Terraformモジュール（#501�
 - [ ] Prodの外部公開アプリにテスト用設定やDev/Stg顧客IPが混入していないこと
 
 # 対応内容
-1. `envs/stg` および `envs/prod` に外部公開アプリ関連モジュール（`ext_app_foundation`, `ext_app_lambda`, `ext_app_cloudfront_waf`）を組み込み、環境別パラメータ（顧客許可IPリスト［StgにはStg NAT EIP自動登録］、ドメイン `chat-ext.stg.*` / `chat-ext.prod.example.com`、ログ保持期間）を設定する。
+1. `envs/stg` および `envs/prod` に外部公開アプリ関連モジュール（`ext_app_foundation`, `ext_app_lambda`, `ext_app_cloudfront_waf`）を組み込み、環境別パラメータ（顧客許可IPリスト［StgにはStg NAT EIP自動登録］、ドメイン `idb-chat-ext.stg.*` / `idb-chat-ext.prod.example.com`、ログ保持期間）を設定する。
 2. 既存GitHub Actionsワークフロー（`ci-pr.yml`, `build-and-push.yml`, `deploy-dev.yml`, `deploy-stg.yml`, `deploy-prod.yml`, `rollback-prod.yml`）へ外部公開アプリ（単体テスト・コンテナ/パッケージビルド・共有ECR `@sha256` 固定・デプロイ＆ロールバック）を統合する。
 3. 監視設定（`modules/monitoring_security`）に外部公開アプリ用のCloudWatchアラーム（Lambda Errors/Throttles、外部WAF BLOCK急増、CloudFront 5xx急増）を追加する。
 4. 「外部顧客IP追加・変更および外部顧客Cognitoアカウント発行・失効運用手順書（PRレビュー＋承認フロー）」を作成する。

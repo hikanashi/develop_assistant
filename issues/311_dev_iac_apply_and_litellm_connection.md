@@ -6,7 +6,7 @@ Terraformモジュール（`#304`〜`#308`）を用いてDev環境を最初か�
 12月末本番稼働を10人日以下で達成するため、Dev環境は最初からTerraform（AI生成モジュール）で一発構築する（手動学習は並行の `man` 環境 `#200` で実施）。Dev用Virtual Keyは発行済みのため、初日段階で別部署へ接続仕様・接続許可を申請し、Terraform適用後に疎通を確認する。
 
 # 要求(ユーザー視点で満たしたいこと。曖昧な内容でよい。チェックボックスで箇条書き。)
-- [ ] Dev環境の全インフラ（VPC・WAF/ALB[`app.`/`dify.`]・Cognito・RDS 2インスタンス・ElastiCache・S3・ECS・基本CW Logs）がTerraformで一発構築されること
+- [ ] Dev環境の全インフラ（VPC・WAF/ALB[`idb-app.`/`dify.`]・Cognito・RDS 2インスタンス・ElastiCache・S3・ECS・基本CW Logs）がTerraformで一発構築されること
 - [ ] RDS 2インスタンスの3論理DB（`idb_app_core`, `dify_core`, `dify_vector`）および `pgvector` が初期化されていること
 - [ ] Dev Private Subnetから別部署管理の共通LiteLLMへ接続し、LLM/Embedding応答を確認できること
 

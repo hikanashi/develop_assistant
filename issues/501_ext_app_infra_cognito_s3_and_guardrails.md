@@ -12,7 +12,7 @@
 
 # 対応内容
 1. Terraformモジュール `modules/ext_app_foundation` を作成する：
-   - 外部専用Amazon Cognito User Pool（セルフサインアップ無効、MFA必須、Threat Protection有効、コールバックURLは `https://chat-ext.{env_domain}/...` のみに限定、管理者用テスト顧客アカウント作成手順整備）
+   - 外部専用Amazon Cognito User Pool（セルフサインアップ無効、MFA必須、Threat Protection有効、コールバックURLは `https://idb-chat-ext.{env_domain}/...` のみに限定、管理者用テスト顧客アカウント作成手順整備）
    - 外部配布専用Amazon S3バケット（パブリックアクセス全ブロック、SSE-KMS暗号化、TLS強制、ライフサイクルポリシー）
    - Secrets Manager枠（外部Cognitoクライアントシークレット、外部専用Dify APIキー、CloudFrontオリジン検証トークン `X-Origin-Verify`）
 2. Dify（Dev）側に外部顧客チャットフロー専用アプリを作成し、公開フラグ付きデータソースのみ参照＋後段フィルタリングLLM設定を行い、発行した専用APIキーをDev Secrets Managerへ登録する。
@@ -21,6 +21,6 @@
 
 # 受け入れ基準(issueを完了にする条件。評価可能な内容。チェックボックスで箇条書き。)
 - [ ] Dev環境に外部専用Cognito User Poolおよび外部配布専用S3バケットがTerraformで構築され、社内用リソースと完全に別ARN/別Issuerであることを確認した
-- [ ] 外部専用Cognitoでセルフサインアップが無効、MFA必須、コールバックURLが `chat-ext.dev.*` のみに限定されていることを確認した
+- [ ] 外部専用Cognitoでセルフサインアップが無効、MFA必須、コールバックURLが `idb-chat-ext.dev.*` のみに限定されていることを確認した
 - [ ] 外部専用Dify APIキーが社内ワークフローや非公開ナレッジベースへアクセスできないことを確認した
 - [ ] Bedrock Guardrails適用状態でプロンプトインジェクション／禁止機密抽出テストを実行し、期待どおり遮断されることを確認した

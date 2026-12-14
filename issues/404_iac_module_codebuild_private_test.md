@@ -16,7 +16,7 @@ DevおよびStg環境のプライベートサブネット内に閉域自動テ�
 2. `modules/codebuild_private_test` を作成する：
    - テストレポート・証跡用S3バケット（`*-{env}-test-reports`、パブリックアクセス全ブロック、SSE-KMS暗号化、TLS強制、短期保持ライフサイクル設定）
    - CodeBuildプロジェクト（VPC Private Subnet配置、`BUILD_GENERAL1_MEDIUM` 以上、上記でミラーリングした共有ECRのPlaywrightイメージ `@sha256` 指定）
-   - CodeBuild専用Security Group（Backend SGの内部ポート `8080` へのインバウンド許可変数と連携、アウトバウンドはVPC内・NAT・VPCEへ許可）
+   - CodeBuild専用Security Group（Backend SGのポート `8080` へのインバウンド許可変数と連携、アウトバウンドはVPC内・NAT・VPCEへ許可）
    - 最小権限IAMサービスロール（共有ECR Pull、テスト用Cognitoアカウント等のSecrets Manager読み取り、上記テストレポートS3バケットへのアップロード、CloudWatch LogsおよびCodeBuild Test Reports書き込み）
    - `buildspec.yml` 実行時の環境変数（対象URL・Backend閉域URL・S3レポートバケット名・Secrets ARN）の定義
 3. 簡易疎通確認用のダミー `buildspec`（Backend `/health` 閉域curl、およびNAT固定EIP経由の外部ALB疎通確認）を用意し、Dev/Stgへ適用してVPC内Backend接続およびNAT EIP経由ALB疎通を確認する。

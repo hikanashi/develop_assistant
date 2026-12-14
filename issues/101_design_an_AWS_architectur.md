@@ -69,7 +69,7 @@ AWSのアーキテクチャ設計・実装・検証を行う複数のエージ�
   - TLS 1.2/1.3強制、セキュリティヘッダ付与、Cognito Threat Protection（MFA・ロックアウト等）、社内向けと外部顧客向けエントリーポイント・User Pool・S3バケットの完全分離を規定する。
 - **認証・認可と通信境界の設計**:
   - サブドメイン単位の役割分離（全環境で`{env}`付与、環境別ワイルドカードACM証明書）と、クライアント種別に応じた認証の使い分け（ブラウザ向けALB Cognito認証 vs API/MCP向けOAuth 2.1 Bearer JWT検証・Auth Proxy）。
-  - 内部APIの完全閉域化（BFF構成＋ECS Service Connect＋ポート分離＋ALBパス遮断＋アプリ層ガード）。
+  - 内部APIの完全閉域化（BFF構成＋ECS Service Connect＋ALBパス遮断＋アプリ層ガード）。
   - サービス間の一方向通信制御（例：Dify → Backendのみ許可し、Backend → DifyはSecurity Groupと資格情報の両面で遮断）。
   - シークレットはSecrets Managerで環境別管理（ハードコード禁止）、VPCエンドポイントポリシーによる意図しない外部持ち出し防止を規定する。
 
