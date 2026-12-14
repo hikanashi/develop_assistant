@@ -14,17 +14,17 @@
    * ※リモートワーク等がある場合は、固定グローバルIPを持つ社内VPNやAWS Client VPN経由でアクセスする運用とセットにする。
 2. **Backend（FastAPI + FastMCP統合）における「MCP公開」と「REST API完全閉域化」の両立**:
    * FastMCPはBackend（FastAPI）に統合（マウント）し、ビジネスロジックやDB層（`idb_app_core` / `idb_app_search`）へ直接アクセスできる構造とする。
-   * **REST API（`/api/*`）の閉域化（BFF構成）**: ブラウザから直接APIを叩く構成はとらず、Webアプリ（Next.js等のサーバーサイド／API Routes）を **BFF（Backend for Frontend）** とし、VPC内プライベート通信（ECS Service Connect：`backend-api.internal:8080`）経由でBackend REST APIを呼び出す。
-   * **ポート分離**: Backendは **内部ポート `8080`**（REST API `/api/*` ＋ Dify向け内部MCP `/mcp`、Service Connect専用）と **公開ポート `8081`**（外部MCPクライアント向けMCP＋OAuthパス、社内ALB専用）を分離して待ち受ける。
-   * **Security Group制御**: BackendのSecurity Groupは、内部ポート `8080` へは Frontend SG（REST API用）・`dify-ssrf-proxy` SG（Difyからのツール呼び出し用）・Dev/StgのCodeBuild SG（閉域テスト用）からのみ、公開ポート `8081` へは社内ALB SGからのみ通信を許可する。
-   * **多層防御（ALB＋アプリ層ガード）**: 社内ALBのリスナールール（Priority 30）で `backend-mcp.` 向けの許可パス（`/mcp*` と OAuth 2.1 パス）以外をすべて `404` 遮断した上で、FastAPI側でもポート単位のパス制限ミドルウェア（`8081` では `/api/*` を提供しない）と本番での `/docs`・`/openapi.json` 無効化を併用する。
+   * **REST API（`/api/*`）の閉域化（BFF構成）**: ブラウザから直接APIを叩く構成はとらず、Webアプリ（Next.js等のサーバーサイド／API Routes）を **BFF（Backend for Frontend）** とし、VPC内プライベート通信（ECS Service Connect：`idb-backend-api.internal:8080`）経由でBackend REST APIを呼び出す。
+   * **単一ポート `8080` での統合提供とパス制御**: Backendは単一ポート `8080` 上で REST API（`/api/*`）および FastMCP（`/mcp`）を提供する。
+   * **Security Group制御**: BackendのSecurity Group（ポート `8080`）は、Frontend SG（REST API用）・`dify-ssrf-proxy` SG（DifyからのAPI/MCP呼び出し用）・Dev/StgのCodeBuild SG（閉域テスト用）・社内ALB SG（外部MCP公開時のみ）からの通信のみを許可する。
+   * **多層防御（ALB＋アプリ層 `Host` 経路ガード）**: 社内ALBのリスナールール（Priority 30）で `idb-backend-mcp.` 向けの許可パス（`/mcp*` と OAuth 2.1 パス）以外をすべて `404` 遮断した上で、FastAPI側でも `Host` ヘッダが `idb-backend-mcp.*` の場合は `/mcp*`・OAuthパス以外を `404` 拒否するミドルウェアと本番での `/docs`・`/openapi.json` 無効化を併用する。
 3. **Cognito認証の使い分け（ブラウザ vs API / MCP）**:
-   * **Web画面（`app.`, `dify.`, `langfuse.`）**: ALBリスナールールで「Cognitoで認証」を有効化し、未認証ブラウザをCognitoログイン画面へ `302 Redirect` する。
-   * **Backend MCP（`backend-mcp.`）**: ALBの組み込みCognito認証はCookieベースのためBearerトークンを検証できず、MCPクライアントは `302 Redirect` を処理できない。そのためALBのCognito認証は**オフ**とし、**ALBのパス・ヘッダ制御（簡易ガード）＋FastMCPの2層認証・認可ミドルウェア**でOAuth 2.1（RFC 9728）準拠のJWT検証を強制する（詳細は [Backend・Dify連携設計](./02_backend_and_dify_integration.md) を参照）。
+   * **Web画面（`idb-app.`, `dify.`, `langfuse.`）**: ALBリスナールールで「Cognitoで認証」を有効化し、未認証ブラウザをCognitoログイン画面へ `302 Redirect` する。
+   * **Backend MCP（`idb-backend-mcp.`）**: ALBの組み込みCognito認証はCookieベースのためBearerトークンを検証できず、MCPクライアントは `302 Redirect` を処理できない。そのためALBのCognito認証は**オフ**とし、**ALBのパス・ヘッダ制御（簡易ガード）＋FastMCPの2層認証・認可ミドルウェア**でOAuth 2.1（RFC 9728）準拠のJWT検証を強制する（詳細は [Backend・Dify連携設計](./02_backend_and_dify_integration.md) を参照）。
    * **Dify REST API（`dify-api.` の `/v1/*`）および Dify MCPサーバー（`dify-mcp.`）**: ブラウザ以外のクライアントはALBのCookieベースCognito認証（`302 Redirect`）を処理できず、Dify本体もOAuth 2.1（Cognito JWT検証）をネイティブに持たない。そのためALBのCognito認証は**オフ**とし、Dify前段に配置した **`dify-auth-proxy`（OAuth 2.1 Auth Proxy）** でCognito Bearer JWT検証・認可を行った上で、Dify APIキーまたは内部 `/mcp/server/{server_code}/mcp` へ変換して転送する（詳細は [Backend・Dify連携設計](./02_backend_and_dify_integration.md) を参照）。
    * **Dify Console API（`dify-api.` の `/console/api/*` 等）**: Dify Web（`dify.`）からのクロスオリジンXHRとなり、ALBのCognito認証Cookie（ホスト単位で発行）が送られず `302` がCORSエラーになるため、ALBのCognito認証は**オフ**とし、**IP制限＋WAF＋Dify自身のログイン認証＋CORS制限**で保護する（詳細は [Backend・Dify連携設計](./02_backend_and_dify_integration.md) を参照）。
 4. **Dify → Backend の一方向連携**:
-   * `dify-api` からBackendへは、VPC内のService Connect経由で内部ポート `8080` の REST API（カスタムツール / HTTPリクエストノード）および内部MCP（MCPツール）を呼び出す。
+   * `dify-api` からBackendへは、VPC内のService Connect経由でポート `8080` の REST API（カスタムツール / HTTPリクエストノード）およびMCP（`/mcp`：MCPツール）を呼び出す。
    * BackendからDifyへの通信は行わない（Backend SGのアウトバウンド、およびDify系SGのインバウンドの両方で遮断。詳細は [Backend・Dify連携設計](./02_backend_and_dify_integration.md) を参照）。
 
 ---

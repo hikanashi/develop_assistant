@@ -2,7 +2,7 @@
 
 > 上位ドキュメント: [AWS AI駆動開発システム アーキテクチャ設計書](../aws_ai_dev_architecture_design.md)
 
-本ドキュメントは、Backend（FastAPI + FastMCP統合・ポート `8080` / `8081` 分離）、Dify（`dify.` / `dify-api.` / `dify-mcp.` サブドメイン分割）のALB公開設計、サブドメイン分割に伴う懸念点と対策、および **Dify → Backend 一方向連携（Backend → Dify 禁止）** の詳細を定義します。
+本ドキュメントは、Backend（FastAPI + FastMCP統合・単一ポート `8080` 上で `/api/*` と `/mcp` を提供）、Dify（`dify.` / `dify-api.` / `dify-mcp.` サブドメイン分割）のALB公開設計、サブドメイン分割に伴う懸念点と対策、および **Dify → Backend 一方向連携（Backend → Dify 禁止）** の詳細を定義します。
 
 ---
 
@@ -10,30 +10,30 @@
 
 FastMCPをBackend（FastAPI）に統合（マウント）し、**① 閉域REST API（`/api/*`：Frontend BFF・`dify-api` 向け）** に加えて、**② Git管理されたSkills配信（MCP Resources / Prompts）**、**③ バックエンドTools（DB/検索/S3署名URLへ直接アクセス）** を単一サービスで提供します。
 
-MCPは以下の2経路（ポート分離）で提供します。
-* **内部ポート `8080`**（ECS Service Connect：`backend-api.internal:8080`）：Frontend BFF向けREST API（`/api/*`）および `dify-api` 向け内部MCP（`/mcp`）
-* **公開ポート `8081`**（社内ALB経由：`backend-mcp.{env}.example.com`）：開発組織内の外部MCPクライアント向けMCP（`/mcp*`）およびOAuth 2.1エンドポイント
+FastMCPはBackend（FastAPI）の **単一ポート `8080`** 上の **`/mcp`** にマウントし、以下の2経路で利用します。
+* **VPC閉域（ECS Service Connect：`idb-backend-api.internal:8080`）**：Frontend BFF向けREST API（`/api/*`）および `dify-api` 向けAPI/MCP（`/api/*`, `/mcp`、Dify専用サービスキー認証）
+* **外部MCPクライアント向け（社内ALB経由：`idb-backend-mcp.{env}.example.com` → ポート `8080`）**：`/mcp*` およびOAuth 2.1エンドポイントのみをパス限定公開（Cognito OAuth 2.1認証）
 
 > **BackendはDifyを呼び出さない**: Dify連携はすべて「Difyのワークフロー／エージェントが、ツールとしてBackendのAPI/MCPを呼び出す」方向で実装し、BackendにはDify APIキーやDify接続先を一切保持させません。
 
-### 1.1 ALBリスナールール設計（`backend-mcp.{env}.example.com` → Backend TG：公開ポート `8081`）
+### 1.1 ALBリスナールール設計（`idb-backend-mcp.{env}.example.com` → Backend TG：ポート `8080`）
 
 ALBの固定レスポンス（Fixed Response）には `WWW-Authenticate` ヘッダを付与できない制約があるため、OAuth 2.1の自動ディスカバリ（RFC 9728）を妨げず、かつ同一コンテナ内の `/api/*` を外部から完全に遮断するよう以下のPriority順でルーティングします。
 
 | Priority | 条件（Host ＋ Path ＋ Header） | アクション | 意図・役割 |
 | :---: | :--- | :--- | :--- |
-| **10** | Host: `backend-mcp.{env}.example.com`<br>Path: `/.well-known/*`, `/authorize`, `/auth/callback`, `/token`, `/register`, `/consent` | **Forward** → Backend TG（公開ポート `8081`） | OAuth 2.1のメタデータ配信とCognitoプロキシのハンドシェイク通信を許可（Bearerトークンなし）。 |
-| **20** | Host: `backend-mcp.{env}.example.com`<br>Path: `/mcp*`<br>Header: `Authorization` が `Bearer *` に一致 | **Forward** → Backend TG（公開ポート `8081`） | 認証済みMCP通信の本線。FastMCP側でJWT署名・有効期限・スコープを厳格に検証。 |
-| **25** | Host: `backend-mcp.{env}.example.com`<br>Path: `/mcp*`（Bearerなし） | **Forward** → Backend TG（公開ポート `8081`）<br>*(※事前ディスカバリ前提ならFixed `401`も可)* | FastMCPから `401` ＋ `WWW-Authenticate` ヘッダを返させ、クライアントのOAuth 2.1自動ログインを起動する。 |
-| **30** | Host: `backend-mcp.{env}.example.com`<br>Path: `/*`（上記以外の全パス） | **Fixed Response** `404`（または `403`） | **同一コンテナ内の `/api/*`, `/docs`, `/openapi.json`, `/health` 等への外部アクセスをALB層で完全遮断。** |
+| **10** | Host: `idb-backend-mcp.{env}.example.com`<br>Path: `/.well-known/*`, `/authorize`, `/auth/callback`, `/token`, `/register`, `/consent` | **Forward** → Backend TG（ポート `8080`） | OAuth 2.1のメタデータ配信とCognitoプロキシのハンドシェイク通信を許可（Bearerトークンなし）。 |
+| **20** | Host: `idb-backend-mcp.{env}.example.com`<br>Path: `/mcp*`<br>Header: `Authorization` が `Bearer *` に一致 | **Forward** → Backend TG（ポート `8080`） | 認証済みMCP通信の本線。FastMCP側でJWT署名・有効期限・スコープを厳格に検証。 |
+| **25** | Host: `idb-backend-mcp.{env}.example.com`<br>Path: `/mcp*`（Bearerなし） | **Forward** → Backend TG（ポート `8080`）<br>*(※事前ディスカバリ前提ならFixed `401`も可)* | FastMCPから `401` ＋ `WWW-Authenticate` ヘッダを返させ、クライアントのOAuth 2.1自動ログインを起動する。 |
+| **30** | Host: `idb-backend-mcp.{env}.example.com`<br>Path: `/*`（上記以外の全パス） | **Fixed Response** `404`（または `403`） | **同一コンテナ内の `/api/*`, `/docs`, `/openapi.json`, `/health` 等への外部アクセスをALB層で完全遮断。** |
 
 * **ALBタイムアウト設定**: Backend MCP・Dify MCPサーバーのStreamable HTTP / SSE接続や、長時間のDifyワークフロー実行の切断を防ぐため、ALBアイドルタイムアウトを **300〜600秒** に延長する。
 
 ### 1.2 FastAPI / FastMCP側の防御・2層認証認可・運用設計
 
 1. **アプリ層での経路ガード（多層防御）**:
-   * ポート分離（内部 `8080`：REST API＋内部MCP / 公開 `8081`：MCP＋OAuthパスのみ）を標準とし、公開ポート `8081` では許可パス（`/mcp*`・OAuthパス）以外をFastAPI側でも `404` 拒否するミドルウェアを配置する。
-   * 内部ポート `8080` で受け付けるDify専用サービスキーは、公開ポート `8081` では受け付けない（OAuth 2.1のJWTのみ有効）。
+   * `Host` ヘッダが `idb-backend-mcp.*`（外部ALB経由）の場合は、許可パス（`/mcp*`・OAuth 2.1パス）以外をFastAPI側でも `404` 拒否する `Host` 経路ガードミドルウェアを配置する。
+   * 閉域Service Connect経由（`Host: idb-backend-api.internal`）で受け付けるDify専用サービスキーは、外部ホスト（`Host: idb-backend-mcp.*`）では受け付けない（OAuth 2.1のCognito JWTのみ有効）。
    * Prod（および必要に応じてStg）環境では `docs_url=None, redoc_url=None, openapi_url=None` とし、API仕様の露出を防止。
 2. **第1層：認証（`AWSCognitoProvider` / OAuth Proxy）**:
    * `/.well-known/oauth-protected-resource` の自動公開、未認証時の `401`＋`WWW-Authenticate` 返却、毎リクエストの **JWT検証**（Cognito JWKS署名、`exp`、`iss`、必須スコープ）を担当。
@@ -48,8 +48,8 @@ ALBの固定レスポンス（Fixed Response）には `WWW-Authenticate` ヘッ�
 
 ### 1.3 Cognito側の必須設定（MCP連携用）
 
-* **Resource Server登録**: Cognitoドメインにリソースサーバーを作成し、**Resource Server Identifier を `https://backend-mcp.{env}.example.com/mcp` と完全一致**させる。
-* **コールバックURL**: Cognitoアプリクライアントの許可コールバックURLに `https://backend-mcp.{env}.example.com/auth/callback` を登録する。
+* **Resource Server登録**: Cognitoドメインにリソースサーバーを作成し、**Resource Server Identifier を `https://idb-backend-mcp.{env}.example.com/mcp` と完全一致**させる。
+* **コールバックURL**: Cognitoアプリクライアントの許可コールバックURLに `https://idb-backend-mcp.{env}.example.com/auth/callback` を登録する。
 
 ---
 
@@ -112,7 +112,7 @@ Dify公式構成のnginxコンテナが担う振り分けを社内ALBで代替�
 | :--- | :--- | :--- |
 | **`dify-api.` にALBのCognito認証をかけられない** | ALBの認証セッションCookie（`AWSELBAuthSessionCookie`）はホスト単位で発行され、Cookieドメインも指定できない。`dify.` の画面から `dify-api.` へのXHRにはCookieが付かず、ALBが返す `302`（Cognitoへのリダイレクト）がCORSエラーになるため、**API側はCognitoによる関門がなくなる**。 | IP制限＋WAF＋Dify自身の認証＋CORS制限で保護する。Cognitoの関門をAPIにも必須とする場合は、**コンソールAPIだけ `dify.` と同一ホストのパス振り分け（`/console/api/*` 等）に戻す**構成を採用する。 |
 | **Difyのクロスオリジン設定** | WebとAPIが別オリジンになるため、CORS・Cookieドメイン・`SameSite` 設定を誤るとログインやファイル表示が失敗する。 | 前述の環境変数をIaCで環境別に管理し、Devでログイン・ファイルアップロード／表示・公開WebアプリをPlaywrightで回帰確認する。Difyのバージョンアップ時は関連変数の変更有無を差分調査で確認する。 |
-| **ワイルドカード証明書の階層** | ACMのワイルドカード証明書は1階層のみ有効（`*.prod.example.com` は `api.dify.prod.example.com` をカバーしない）。 | サブドメインは `dify-api.`・`dify-mcp.`・`backend-mcp.` のように**ハイフン区切りの1階層**で命名し、環境別ワイルドカード証明書（`*.{env}.example.com`）1枚で運用する。 |
+| **ワイルドカード証明書の階層** | ACMのワイルドカード証明書は1階層のみ有効（`*.prod.example.com` は `api.dify.prod.example.com` をカバーしない）。 | サブドメインは `dify-api.`・`dify-mcp.`・`idb-backend-mcp.` のように**ハイフン区切りの1階層**で命名し、環境別ワイルドカード証明書（`*.{env}.example.com`）1枚で運用する。 |
 | **設定箇所の増加** | Route 53レコード、ALBルール、WAFのスコープダウン、CognitoコールバックURL（ALB認証を使うホストごとに `https://{host}/oauth2/idpresponse`）がサブドメイン数に比例して増える。 | IaCでサブドメイン一覧から一括生成し、CodeBuildの回帰テストで各ホストの許可／遮断パスを検証する。 |
 
 ---
@@ -121,14 +121,14 @@ Dify公式構成のnginxコンテナが担う振り分けを社内ALBで代替�
 
 ### 3.1 Dify → Backend 連携（API / MCP、VPC内閉域）
 
-`dify-api`（ワークフロー実行時は `dify-worker` を含む）からBackendの**内部ポート `8080`** を、ECS Service Connect経由で呼び出します。
+`dify-api`（ワークフロー実行時は `dify-worker` を含む）からBackendの**ポート `8080`** を、ECS Service Connect経由で呼び出します。
 
 | 連携方式 | Dify側の設定 | 接続先（Service Connect） | 認証 |
 | :--- | :--- | :--- | :--- |
-| **API** | カスタムツール（OpenAPIスキーマ取込）／HTTPリクエストノード | `http://backend-api.internal:8080/api/...` | Dify専用サービスキー（`Authorization: Bearer ...`） |
-| **MCP** | MCPツール（HTTP / Streamable HTTPのMCPサーバーとして登録） | `http://backend-api.internal:8080/mcp` | Dify専用サービスキー（MCPツールのカスタムヘッダ） |
+| **API** | カスタムツール（OpenAPIスキーマ取込）／HTTPリクエストノード | `http://idb-backend-api.internal:8080/api/...` | Dify専用サービスキー（`Authorization: Bearer ...`） |
+| **MCP** | MCPツール（HTTP / Streamable HTTPのMCPサーバーとして登録） | `http://idb-backend-api.internal:8080/mcp` | Dify専用サービスキー（MCPツールのカスタムヘッダ） |
 
-* **SSRFプロキシ経由の通信**: DifyのHTTPリクエストノード・カスタムツール・MCPツールの通信は `dify-ssrf-proxy`（Squid）経由となるため、Squid ACLで **Backendの内部ドメイン（`backend-api.internal`）＋ポート `8080` のみ** を内部宛先として許可し、Backend SGでは `dify-ssrf-proxy` SGからの `8080` を許可する（SSRFプロキシを経由しない構成にする場合は `dify-api` / `dify-worker` SGを許可元とする）。
+* **SSRFプロキシ経由の通信**: DifyのHTTPリクエストノード・カスタムツール・MCPツールの通信は `dify-ssrf-proxy`（Squid）経由となるため、Squid ACLで **Backendの内部ドメイン（`idb-backend-api.internal`）＋ポート `8080` のみ** を内部宛先として許可し、Backend SGでは `dify-ssrf-proxy` SGからの `8080` を許可する（SSRFプロキシを経由しない構成にする場合は `dify-api` / `dify-worker` SGを許可元とする）。
 * **サービス間認証と最小権限**: Dify専用サービスキーはSecrets Managerで管理・定期ローテーションし、Difyのツール認証設定へ登録する。Backendはキーを `dify-service` プリンシパルへマッピングし、呼び出し可能なAPI・MCPツールをallowlist（スコープ）で限定する。
 * **エンドユーザー権限の引き継ぎ（必要時）**: ユーザー単位の成果物権限が必要な処理では、Difyワークフローからエンドユーザー識別子（Cognito `sub` 等）をヘッダで連携し、Backendはサービスキー認証済みリクエストに限りこれを参照して `idb_app_core` / `idb_app_search` の権限フィルタと監査ログへ反映する。
 

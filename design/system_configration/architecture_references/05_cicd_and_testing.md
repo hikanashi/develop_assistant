@@ -70,8 +70,8 @@ Devでの検証作業が本番（Prod）へ誤適用されるリスクを排除�
 
 | テスト対象 | 通信経路 | 必要なアクセス許可設定 |
 | :--- | :--- | :--- |
-| **Backend REST API / 内部MCP**（閉域内のみ） | CodeBuild → VPC内直接（Service Connect：`backend-api.internal:8080`） | BackendのSecurity GroupでCodeBuild用Security Groupからのポート `8080` 通信を許可。 |
-| **社内Web / Dify（`dify.` / `dify-api.` / `dify-mcp.`） / Backend MCP（`backend-mcp.`）** | CodeBuild → **NAT Gateway (EIP)** → 社内ALB | 社内用WAF IP SetおよびALB Prefix Listに、**Dev/StgのNAT Gateway EIP**をIaCで自動登録。 |
+| **Backend REST API / 内部MCP**（閉域内のみ） | CodeBuild → VPC内直接（Service Connect：`idb-backend-api.internal:8080`） | BackendのSecurity GroupでCodeBuild用Security Groupからのポート `8080` 通信を許可。 |
+| **社内Web / Dify（`dify.` / `dify-api.` / `dify-mcp.`） / Backend MCP（`idb-backend-mcp.`）** | CodeBuild → **NAT Gateway (EIP)** → 社内ALB | 社内用WAF IP SetおよびALB Prefix Listに、**Dev/StgのNAT Gateway EIP**をIaCで自動登録。 |
 | **外部提供アプリ** | CodeBuild → **NAT Gateway (EIP)** → CloudFront | 外部用WAF IP Setに、**StgのNAT Gateway EIP**をIaCで自動登録。 |
 
 ### 3.2 Playwright E2Eテスト＆MCP認証認可回帰テスト（Stg環境）の検証項目
@@ -83,13 +83,13 @@ Devでの検証作業が本番（Prod）へ誤適用されるリスクを排除�
   1. トークンなしで `/mcp` へアクセスし、`401` ＋ `WWW-Authenticate`（`resource_metadata` 含む）が返ること。
   2. 署名改ざん・期限切れ・別環境（DevのUser Pool）発行JWTで `/mcp` へアクセスし、すべて `401` で拒否されること。
   3. 一般ユーザーJWTで管理者専用ツールや他グループ限定成果物を呼び出し、確実に拒否されること。
-  4. `https://backend-mcp.stg.example.com/api/...`・`/docs`・`/openapi.json`・`/health` へ外部経由でアクセスし、ALB（およびFastAPI側ガード）で確実に `404` / `403` 遮断されること。
-  5. Dify専用サービスキーで公開ポート `8081` 経由（`https://backend-mcp.stg.example.com/mcp`）にアクセスし、`401` で拒否されること。
+  4. `https://idb-backend-mcp.stg.example.com/api/...`・`/docs`・`/openapi.json`・`/health` へ外部経由でアクセスし、ALB（およびFastAPI側ガード）で確実に `404` / `403` 遮断されること。
+  5. Dify専用サービスキーで外部ホスト経由（`https://idb-backend-mcp.stg.example.com/mcp`）にアクセスし、`401` で拒否されること。
 * **Dify Web / Dify REST API / Dify MCP（OAuth 2.1） / Dify → Backend 連携の回帰テスト**:
   1. 未認証で `https://dify.stg.example.com/` へアクセスし、Cognitoログインへ `302` リダイレクトされること。また `https://dify-api.stg.example.com/console/api/*` がDifyの未ログイン時に `401` を返し、`dify.` 以外のOriginからのCORSリクエストが拒否されること。
   2. `https://dify-api.stg.example.com/e/*`・`/mcp/*`、および `https://dify-mcp.stg.example.com/` の `/mcp*`・OAuthパス以外へ外部経由でアクセスし、ALBで `404` 遮断されること。
   3. **Dify REST API OAuth 2.1検証**: トークンなし・不正JWT・権限外グループJWTで `https://dify-api.stg.example.com/v1/*` へアクセスし `401` / `403`（`WWW-Authenticate` 含む）で拒否され、正規Cognito JWTでは `dify-auth-proxy` 経由で正常応答が得られること（Dify生のAPIキーを直接渡しても拒否されること）。
   4. **Dify MCP OAuth 2.1検証**: トークンなし・不正JWTで `https://dify-mcp.stg.example.com/mcp/...` へアクセスし `401` ＋ `WWW-Authenticate`（`resource_metadata` 含む）が返り、正規Cognito JWTではツール一覧取得・実行ができること。
-  5. Difyのテスト用ワークフローから、Backend（`backend-api.internal:8080`）のAPI（カスタムツール）・内部MCP（MCPツール）を呼び出して正常応答が得られること。
+  5. Difyのテスト用ワークフローから、Backend（`idb-backend-api.internal:8080`）のAPI（カスタムツール）・内部MCP（MCPツール）を呼び出して正常応答が得られること。
   6. Backendタスク（ECS Exec）から `dify-api` / 社内ALB経由のDifyへ接続できない（または認証で拒否される）こと。
 * **レポート保存（エラー時のみ画像保存）**: HTMLレポートはテスト専用S3バケットへ保存し、スクリーンショット・トレースは容量・コスト抑制のため **エラー時のみ保存（`screenshot: 'only-on-failure'`, `trace: 'retain-on-failure'`）** とする。JUnit XMLはCodeBuildのTest Reportsへ出力する。
